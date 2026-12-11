@@ -42,6 +42,10 @@ void NavRuntime_OnCommand(const NavCommand *command);
    local fault/lease deadline; reconnecting cannot re-arm or restart it. */
 NavPose NavRuntime_Pose(void);
 int NavRuntime_Start(const NavCommand *command,uint32_t now_ms);
+void NavRuntime_MazeLimit(float forward_limit);
+void NavRuntime_HoldForScan(void);
+void NavRuntime_CorrectMazePose(NavPose correction);
+int NavRuntime_ContinueCell(const NavPoint *point,NavPose correction);
 int NavRuntime_WantsPoint(void);
 int NavRuntime_SetPoint(const NavPoint *point);
 /* link_ok revokes only unconsumed ARM. It does not cancel accepted work. */

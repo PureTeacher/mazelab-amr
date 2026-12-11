@@ -93,6 +93,30 @@ int NavRuntime_Start(const NavCommand *c,uint32_t now) {
     g_nav.target_y_mm=(int32_t)lroundf((c->type==NAV_TURN?drive.pose.y:c->y)*1000);
     Publish();return 1;
 }
+void NavRuntime_MazeLimit(float forward_limit){
+    drive.maze_hold=0;
+    drive.maze_forward_limit=fmaxf(0,fminf(MAZE_CRUISE_MPS,forward_limit));
+}
+void NavRuntime_HoldForScan(void){
+    if(!g_nav.active)return;
+    drive.maze_hold=1;
+    if(!output.set(0,0))Finish(NAV_RUN_MOTOR_STOPPED,0);
+}
+/* Keep the active lease, estimator, PI state and slew across an observed cell. */
+void NavRuntime_CorrectMazePose(NavPose correction){
+    if(!g_nav.active || drive.state!=DRIVE_TRACKING || drive.point.corner!=NAV_POINT_CELL)return;
+    drive.pose.x+=correction.x;drive.pose.y+=correction.y;
+    drive.pose.theta=Nav_Wrap(drive.pose.theta+correction.theta);
+}
+int NavRuntime_ContinueCell(const NavPoint *p,NavPose correction){
+    if(!g_nav.active || drive.state!=DRIVE_TRACKING || drive.point.corner!=NAV_POINT_CELL ||
+       p->epoch!=current_epoch || p->corner!=NAV_POINT_CELL || !p->last)return 0;
+    NavRuntime_CorrectMazePose(correction);
+    drive.point=*p;drive.points_reached++;g_nav.points_taken++;
+    g_nav.target_x_mm=(int32_t)lroundf(1000*p->x);
+    g_nav.target_y_mm=(int32_t)lroundf(1000*p->y);
+    Publish();return 1;
+}
 int NavRuntime_WantsPoint(void){return g_nav.active && drive.state==DRIVE_WAIT_POINT;}
 int NavRuntime_SetPoint(const NavPoint *p) {
     if(!p || p->epoch!=current_epoch){g_nav.stale_points++;return 0;}

@@ -174,7 +174,7 @@ async def run(address, probe=False):
         angle = board_bearing(background, target)
         print(f"车头正前方对应 C1 原始顺时针角 {angle:.1f}°")
         if abs(angle-180) <= 6:
-            print("与 180° 安装版 0x26121103 匹配。")
+            print("与 180° 安装方向匹配。")
         else:
             print("结果与 180° 安装版不符，请保留测量值并重新核对安装角。")
 

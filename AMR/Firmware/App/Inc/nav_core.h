@@ -4,6 +4,8 @@
 #define NAV_MAX_POINTS 64U
 #define NAV_STEP_M 0.10f
 #define NAV_CRUISE_MPS 0.24f /* shared cruise and runtime wheel-speed ceiling */
+#define MAZE_CRUISE_MPS .65f
+#define MAZE_ACCEL_MPS2 1.2f
 #define NAV_POINT_CELL 5U
 #define NAV_POINT_STOP 1U /* short-leg fallback: stop at a sharp corner */
 #define NAV_POINT_TURN 2U /* corner field: pure rotation, terminal point only */

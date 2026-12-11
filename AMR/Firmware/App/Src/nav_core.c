@@ -74,6 +74,11 @@ float Nav_PID(NavPid *p,float error,float dt) {
  if(fabsf(raw)<p->limit || raw*error<0)p->integral=integral;
  p->previous=error;p->initialized=1;return Clamp(raw,p->limit);
 }
+/* CodingDay4 corridor guidance: retain the segment heading and bound the
+   correction as the next waypoint approaches. */
+static float CorridorBearing(float heading,float along,float cross){
+ return heading+atan2f(cross,fmaxf(along,.20f));
+}
 NavDemand Nav_Track(NavPose p,NavPoint w,float track,NavPid *heading,float dt) {
  NavDemand d={0};float dx=w.x-p.x,dy=w.y-p.y,distance=sqrtf(dx*dx+dy*dy),error,v,omega,along,cross,bearing;
  float curvature=w.curvature_centi*.01f,feedforward=0,peak,cx,cy,r,radial,sigma;
@@ -99,8 +104,26 @@ NavDemand Nav_Track(NavPose p,NavPoint w,float track,NavPid *heading,float dt) {
  }
  if(w.corner==NAV_POINT_CELL) {
   if(distance<.035f){d.reached=1;return d;}
-  error=Nav_Wrap(atan2f(dy,dx)-p.theta);
-  v=fabsf(error)>.22f?0:fminf(.20f,.85f*distance);
+  along=cosf(w.heading)*dx+sinf(w.heading)*dy;
+  cross=-sinf(w.heading)*dx+cosf(w.heading)*dy;
+  /* A chassis can pass the target plane a few centimetres off centre.
+     End this approach inside a bounded corridor instead of turning back. */
+  if(along<=.020f && along>=-.10f && fabsf(cross)<=.070f){
+   d.reached=1;return d;
+  }
+  /* Observe the centreline at most 30 cm ahead, including just
+     after a rolling handoff to a more distant centre. */
+  bearing=along>0 ? CorridorBearing(w.heading,fminf(along,.30f),cross) : atan2f(dy,dx);
+  error=Nav_Wrap(bearing-p.theta);
+  /* Brake for the current centre unless the supervisor extends the segment.
+      Set the stopping envelope below the commanded deceleration. */
+    v=fminf(MAZE_CRUISE_MPS,sqrtf(2*.85f*fmaxf(0,distance-.03f)));
+    v*=fmaxf(0,1-fabsf(error)/1.05f);
+    /* Reduce angular speed before the differential drive has to reverse. */
+    float turn_limit=fminf(4.8f,sqrtf(2.0f*6.0f*fabsf(error)));
+    omega=Clamp(5.0f*error,turn_limit);
+    d.left_mps=v-omega*track*.5f;d.right_mps=v+omega*track*.5f;
+    return d;
  } else if(w.corner==NAV_POINT_TURN) {
   error=Nav_Wrap(w.heading-p.theta);v=0;
   if(fabsf(error)<0.05236f){d.reached=1;heading->integral=0;heading->initialized=0;return d;}
@@ -133,7 +156,7 @@ NavDemand Nav_Track(NavPose p,NavPoint w,float track,NavPid *heading,float dt) {
      approaches the required final heading before reaching the stop radius. */
   along=cosf(w.heading)*dx+sinf(w.heading)*dy;
   cross=-sinf(w.heading)*dx+cosf(w.heading)*dy;
-  bearing=w.heading+atan2f(cross,fmaxf(along,0.20f));
+  bearing=CorridorBearing(w.heading,along,cross);
   /* Do not drive away from an already passed point or accept a destination
      outside its position tolerance. Re-acquire it if outside the corridor. */
   if(along<0 || stop)

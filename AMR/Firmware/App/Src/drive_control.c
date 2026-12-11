@@ -19,6 +19,17 @@ static float WheelPI(DriveController *d,unsigned i,float dt) {
     ff=direction*(d->config.wheel_ff_offset[polarity]*fminf(fabsf(request)/0.02f,1.0f)+
                   d->config.wheel_ff_slope[polarity]*fabsf(request));
     integral=p->integral+error*dt;
+    /* Correct differential tracking error on forward straights. Keep the
+       commanded wheel difference for heading corrections and leave pivots
+       and breakaway assist to the individual wheel controllers. */
+    if(d->state==DRIVE_TRACKING && d->point.corner==NAV_POINT_CELL &&
+       fminf(d->requested_mps[0],d->requested_mps[1])>.08f){
+        unsigned other=1U-i;
+        float difference=fabsf(d->requested_mps[other]-request);
+        float weight=fmaxf(0,1-difference/.16f);
+        float other_error=d->requested_mps[other]-d->measured_mps[other];
+        ff+=weight*Clamp(.5f*p->kp*(error-other_error),100);
+    }
     raw=ff+p->kp*error+p->ki*integral;
     magnitude=raw*direction;
     /* Anti-windup includes feedforward and BOTH limits (coast..duty limit).
@@ -40,6 +51,7 @@ static void Zero(DriveController *d) {
         d->electrical_permille[i]=0; d->requested_mps[i]=0;
         d->wheel[i].integral=0; d->wheel[i].initialized=0;
         d->stall_ms[i]=d->wrong_direction_ms[i]=0;
+        d->confirmed_wheel_sign[i]=0;d->reversal_coast_ms[i]=0;
         if(d->assist_active[i])d->assist_exit[i]=4;
         d->assist_ms[i]=d->assist_still_ms[i]=d->assist_counts[i]=d->assist_active[i]=0;
         d->assist_direction[i]=0;
@@ -204,6 +216,7 @@ int Drive_Update(DriveController *d,const DriveInput *in) {
     }
     if((uint32_t)(in->now_ms-d->run_started_ms)>=d->config.run_limit_ms)
         return Fault(d,DRIVE_RUN_TIMEOUT);
+    if(d->maze_hold){Zero(d);return 1;}
     if(d->state==DRIVE_WAIT_POINT) {
         /* A normal handoff keeps the previous output only until the next
            control cycle. If no new queue point arrived, stop immediately;
@@ -269,7 +282,12 @@ int Drive_Update(DriveController *d,const DriveInput *in) {
                     demand.right_mps=v+.5f*d->config.track_m*omega;
                 }
             }
-        }else demand=Nav_Track(d->pose,d->point,d->config.track_m,&d->heading,dt);
+        }else {
+            NavPose predicted=d->pose;
+            if(d->point.corner==NAV_POINT_CELL)
+                predicted.theta=Nav_Wrap(predicted.theta+.16f*in->gyro_z_rps);
+            demand=Nav_Track(predicted,d->point,d->config.track_m,&d->heading,dt);
+        }
         if(demand.reached) {
             d->points_reached++;
             /* Straight and arc samples are continuous; only an explicit
@@ -284,12 +302,99 @@ wheel_control:
     /* A common factor preserves steering curvature. Independent clipping
        previously flattened two unequal positive demands to the same limit. */
     peak=fmaxf(fabsf(target[0]),fabsf(target[1]));
-    if(peak>d->config.speed_limit_mps)
-        for(i=0;i<2;i++)target[i]*=d->config.speed_limit_mps/peak;
+    float limit=d->config.speed_limit_mps;
+    int maze_cell=d->state==DRIVE_TRACKING && d->point.corner==NAV_POINT_CELL;
+    if(maze_cell){
+        limit=MAZE_CRUISE_MPS;
+        float v=.5f*(target[0]+target[1]);
+        if(v>d->maze_forward_limit){
+            /* A clearance limit on a forward arc must also reduce its yaw
+               rate. Subtracting common speed could turn a straight into
+               a stationary pivot and put the bridge into reverse dead time. */
+            float half_difference=.5f*(target[1]-target[0]);
+            if(fminf(target[0],target[1])>=0)
+                half_difference=Clamp(half_difference,d->maze_forward_limit*.80f);
+            target[0]=d->maze_forward_limit-half_difference;
+            target[1]=d->maze_forward_limit+half_difference;
+        }
+        /* A clockwise or counterclockwise pivot can command zero net speed
+           while a coasting inner wheel still rolls forward. Budget the
+           outer wheel against that measured motion and the LiDAR speed cap. */
+        for(unsigned inner=0;inner<2;inner++){
+            unsigned outer=1U-inner;
+            /* On pivot exit the inside wheel can still be reversing while
+               the outside wheel starts accelerating forward. Budget their
+               speed difference against the inside wheel's actual speed. */
+            if(d->measured_mps[inner]<-.02f && target[inner]>d->measured_mps[inner] && target[outer]>0){
+                float difference=target[outer]-target[inner];
+                target[outer]=fminf(target[outer],fmaxf(0,d->measured_mps[inner]+difference));
+            }
+            if(target[inner]<0 && d->measured_mps[inner]>.02f && target[outer]>0){
+                float room=2*d->maze_forward_limit-d->measured_mps[inner];
+                target[outer]=fminf(target[outer],fmaxf(0,room));
+                /* Before reversing a rolling wheel, release propulsion on
+                   the other side too. A driven outer wheel can drag the
+                   coasting wheel forward through the direction-change guard. */
+                if(d->reversal_coast_ms[inner]>=120U)
+                    target[outer]=0;
+            }
+        }
+        /* At the exit of a turn MotorCore can still be waiting to switch
+           polarity on one side. Limit the leading wheel while the lagging
+           wheel catches up, without removing the intended steering offset. */
+        if(fminf(target[0],target[1])>.08f){
+            int fast=d->measured_mps[0]>d->measured_mps[1]?0:1;
+            int slow=1-fast;
+            float desired_difference=target[fast]-target[slow];
+            float allowance=fmaxf(0,d->measured_mps[slow])+desired_difference+.08f;
+            float excess=fmaxf(0,d->measured_mps[fast]-allowance);
+            target[fast]=fmaxf(0,target[fast]-excess);
+            /* Starting a straight, do not send cruise power to the wheel
+               that starts first while the other bridge is still waking. */
+            if(fabsf(Nav_Wrap(d->point.heading-d->pose.theta))<.35f &&
+               d->measured_mps[slow]<.025f && d->measured_mps[fast]>.095f){
+                target[fast]=fminf(target[fast],.065f+fmaxf(0,d->measured_mps[slow]));
+            }
+        }
+        peak=fmaxf(fabsf(target[0]),fabsf(target[1]));
+    }
+    if(peak>limit)
+        for(i=0;i<2;i++)target[i]*=limit/peak;
     for(i=0;i<2;i++) {
         /* 0.4 m/s^2 setpoint slew; STOP and faults bypass it immediately. */
         d->requested_mps[i]+=Clamp(target[i]-d->requested_mps[i],
-            (d->terminal_phase==1?.8f:.4f)*dt);
+            (maze_cell?MAZE_ACCEL_MPS2:(d->terminal_phase==1?.8f:.4f))*dt);
+        if(maze_cell){
+            float request=d->requested_mps[i],measured=d->measured_mps[i];
+            int prior=d->confirmed_wheel_sign[i];
+            /* A new polarity can be requested while the bridge is coasting.
+               Keep the command at zero until the old motion dies away. Only
+               grant this transition after actual motion in the commanded
+               direction. An opposite encoder sign on startup is still a fault. */
+            float coast_threshold=d->reversal_coast_ms[i] ? .018f : .04f;
+            if(prior*target[i]<0 && prior*request<.04f && prior*measured>coast_threshold){
+                d->requested_mps[i]=0;
+                float speed=prior*measured;
+                if(!d->reversal_coast_ms[i] || speed<=d->coast_reference_mps[i]-.015f){
+                    d->coast_reference_mps[i]=speed;
+                    d->coast_progress_ms[i]=0;
+                }
+                d->reversal_coast_ms[i]+=dt_ms;
+                d->coast_progress_ms[i]+=dt_ms;
+                /* Extend a zero-output coast only while encoders show real
+                   deceleration. Bound the entire wait even with progress. */
+                if(d->coast_progress_ms[i]>=350U || d->reversal_coast_ms[i]>=900U)
+                    return Fault(d,DRIVE_REVERSAL_COAST_TIMEOUT);
+            }else{
+                d->reversal_coast_ms[i]=0;
+                if(prior*request<0)d->confirmed_wheel_sign[i]=0;
+                if(fabsf(request)>.03f && fabsf(measured)>.02f && request*measured>0)
+                    d->confirmed_wheel_sign[i]=request>0?1:-1;
+            }
+        }
+    }
+    /* Both PI updates need this tick's setpoints for differential feedback. */
+    for(i=0;i<2;i++){
         pwm=TerminalWheel(d,i,dt,dt_ms,in->delta_count[i]);
         d->electrical_permille[i]=(int32_t)lroundf(pwm)*d->config.motor_forward_sign[i];
         if(fabsf(d->requested_mps[i])>0.03f && fabsf(pwm)>80 && fabsf(d->measured_mps[i])<0.005f)

@@ -22,7 +22,7 @@ typedef enum {
 typedef enum {
     DRIVE_OK=0, DRIVE_BAD_TIME, DRIVE_BAD_ENCODER, DRIVE_BAD_IMU,
     DRIVE_PATH_TIMEOUT, DRIVE_RUN_TIMEOUT, DRIVE_STALL, DRIVE_WRONG_DIRECTION,
-    DRIVE_TERMINAL_LIMIT
+    DRIVE_TERMINAL_LIMIT, DRIVE_REVERSAL_COAST_TIMEOUT
 } DriveFault;
 typedef struct {
     uint32_t now_ms, imu_sequence, imu_age_ms, imu_ready;
@@ -41,6 +41,9 @@ typedef struct {
     uint32_t epoch, initialized, last_ms, fresh_ms, imu_sequence;
     uint32_t run_started_ms, wait_started_ms, updates, points_reached;
     uint32_t stall_ms[2], wrong_direction_ms[2];
+    int32_t confirmed_wheel_sign[2];
+    uint32_t reversal_coast_ms[2], coast_progress_ms[2];
+    float coast_reference_mps[2];
     float measured_mps[2], requested_mps[2];
     int32_t electrical_permille[2];
     float speed_target_mps[2];
@@ -48,6 +51,8 @@ typedef struct {
     uint32_t last_us;
     uint32_t terminal_phase,terminal_attempts; /* local transitions, no wire state change */
     float brake_speed,brake_heading;
+    float maze_forward_limit; /* Set only by the onboard maze supervisor. */
+    uint32_t maze_hold;
     /* Bounded startup help only during final stationary heading correction.
        Exit codes: 1=encoder-confirmed motion,2=budget,3=direction,4=stop/phase. */
     uint32_t assist_ms[2],assist_still_ms[2],assist_counts[2],assist_active[2],assist_exit[2];
