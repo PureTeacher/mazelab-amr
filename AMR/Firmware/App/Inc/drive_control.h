@@ -30,6 +30,7 @@ typedef struct {
     /* Bias-corrected, body +Z, rad/s. Never pass uncorrected raw gyro counts. */
     float gyro_z_rps;
     uint32_t now_us; /* encoder sample time; 0 uses legacy millisecond tests */
+    int32_t applied_permille[2]; /* signed electrical duty from the motor bridge */
 } DriveInput;
 typedef struct {
     DriveConfig config;
@@ -45,6 +46,7 @@ typedef struct {
     uint32_t reversal_coast_ms[2], coast_progress_ms[2];
     float coast_reference_mps[2];
     float measured_mps[2], requested_mps[2];
+    float response_mps[2], delayed_response_mps[2];
     int32_t electrical_permille[2];
     float speed_target_mps[2];
     uint32_t speed_duration_ms;

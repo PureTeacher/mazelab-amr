@@ -126,7 +126,7 @@ static void coupled_coast(int inner){
 }
 /* Use applied duty, including real bridge wake/ramp timing, to drive an
    asymmetric plant. Log differential tracking and cross-track distance. */
-static void asymmetric_straight(int weak,int speed_changes){
+static void asymmetric_straight(int weak,int speed_changes,int delayed){
     DriveConfig c;Drive_DefaultConfig(&c);
     DriveController d;DriveInput in={0};MotorCore motor;
     in.now_ms=10;in.imu_ready=1;in.imu_sequence=1;
@@ -136,6 +136,8 @@ static void asymmetric_straight(int weak,int speed_changes){
     MotorCore_Init(&motor,10);check(MotorCore_NavBegin(&motor,10000,10),"motor begin");
     d.maze_forward_limit=.5f;
     float speed[2]={0},counts[2]={0},sum=0,lateral=0;int samples=0;
+    float drive_history[2][6]={{0}},yaw_squared=0,heading_travel=0;
+    int cruise_samples=0;
     NavPose chassis={0};
     for(int k=0;k<700 && d.state==DRIVE_TRACKING;k++){
         if(speed_changes){
@@ -146,8 +148,12 @@ static void asymmetric_straight(int weak,int speed_changes){
         for(int i=0;i<2;i++){
             MotorWheel *w=&motor.wheel[i];
             float duty=w->phase==MOTOR_RUN?w->duty:0;
+            in.applied_permille[i]=(int32_t)duty*w->direction;
             float rolling=fmaxf(0,duty-(i?180:50))*(i==weak?.0010f:.0015f);
-            speed[i]+=.01f/.09f*(rolling*w->direction*c.motor_forward_sign[i]-speed[i]);
+            float effort=rolling*w->direction*c.motor_forward_sign[i];
+            float applied=delayed?drive_history[i][k%6]:effort;
+            drive_history[i][k%6]=effort;
+            speed[i]+=.01f/.09f*(applied-speed[i]);
             counts[i]+=speed[i]*.01f/c.metres_per_count[i];
             int pulses=lroundf(counts[i]);counts[i]-=pulses;
             in.delta_count[i]=pulses*c.encoder_forward_sign[i];
@@ -155,6 +161,10 @@ static void asymmetric_straight(int weak,int speed_changes){
         in.gyro_z_rps=(speed[1]-speed[0])/c.track_m;
         Nav_Odometry(&chassis,speed[0]*.01f,speed[1]*.01f,c.track_m,in.gyro_z_rps*.01f,1);
         lateral=fmaxf(lateral,fabsf(chassis.y));
+        if(chassis.x>.35f && chassis.x<1.8f){
+            yaw_squared+=in.gyro_z_rps*in.gyro_z_rps;
+            heading_travel+=fabsf(in.gyro_z_rps)*.01f;cruise_samples++;
+        }
         if(chassis.x<1.9f){
             float e=(d.requested_mps[0]-d.requested_mps[1])-(speed[0]-speed[1]);
             sum+=e*e;samples++;
@@ -167,6 +177,15 @@ static void asymmetric_straight(int weak,int speed_changes){
     float rms=sqrtf(sum/samples);
     printf("Weak wheel %d, speed changes %d: RMS differential error %.1f mm/s, peak lateral %.1f mm\n",
            weak,speed_changes,1000*rms,1000*lateral);
+    if(delayed){
+        check(cruise_samples>0,"delayed straight never reached cruise interval");
+        float yaw_rms=sqrtf(yaw_squared/cruise_samples);
+        printf("Delayed straight %d: RMS yaw %.3f rad/s, accumulated heading change %.1f deg\n",
+               weak,yaw_rms,heading_travel*57.29578f);
+        check(yaw_rms<.15f && heading_travel<.40f,"repeated steering oscillation on straight");
+        check(d.state==DRIVE_DONE && chassis.x>2.05f,"delayed straight tracking");
+        return;
+    }
     check(d.state==DRIVE_DONE && chassis.x>2.05f,"straight tracking");
     float lateral_limit=weak?.025f:.009f;
     float rms_limit=speed_changes?(weak?.032f:.017f):(weak?.042f:.020f);
@@ -201,8 +220,9 @@ static void replay_clearance_restart(void){
 int main(void){
     replay_clearance_restart();
     for(int weak=0;weak<2;weak++){
-        asymmetric_straight(weak,0);
-        asymmetric_straight(weak,1);
+        asymmetric_straight(weak,0,0);
+        asymmetric_straight(weak,1,0);
+        asymmetric_straight(weak,0,1);
     }
     coupled_coast(0);coupled_coast(1);
     turn_exit(1);turn_exit(-1);

@@ -113,6 +113,7 @@ static void Control(void *arg) {
    input.imu_age_ms=(Board_Micros()-m->timestamp_us)/1000U;
    input.imu_ready=m->calibrated && m->have_sample && m->integrate_ready && IMU_DriverStats()->state==7U;
    input.delta_count[0]=g_rt.encoder_left_delta;input.delta_count[1]=g_rt.encoder_right_delta;
+   MotorBench_ReadSignedDuty(&input.applied_permille[0],&input.applied_permille[1]);
    input.gyro_z_rps=(m->gyro_dps[2]-m->bias_dps[2])*0.017453292519943295f;
    uint32_t linked=g_diag.bt_link_ok &&
        (uint32_t)(HAL_GetTick()-g_diag.bt_last_ack_ms)<APP_BT_ACK_TIMEOUT_MS;

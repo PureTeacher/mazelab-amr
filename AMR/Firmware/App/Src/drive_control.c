@@ -39,6 +39,7 @@ static void Zero(DriveController *d) {
     d->brake_speed=0;d->brake_heading=d->pose.theta;
     for(i=0;i<2;i++) {
         d->electrical_permille[i]=0; d->requested_mps[i]=0;
+        d->response_mps[i]=d->delayed_response_mps[i]=0;
         d->wheel[i].integral=0; d->wheel[i].initialized=0;
         d->stall_ms[i]=d->wrong_direction_ms[i]=0;
         d->confirmed_wheel_sign[i]=0;d->reversal_coast_ms[i]=0;
@@ -384,8 +385,20 @@ wheel_control:
         }
     }
     /* Both PI updates need this tick's setpoints for differential feedback. */
-    float trim=0;
-    if(maze_cell && fminf(d->requested_mps[0],d->requested_mps[1])>.08f){
+    /* Estimate the part of a recent *applied* duty change that the filtered
+       encoders may not yet show. Both filters converge to the same value at
+       constant duty, leaving all steady-state feedback to the encoders. */
+    float pending[2]={0},trim=0;
+    if(maze_cell) for(i=0;i<2;i++){
+        float effort=.0012f*in->applied_permille[i]*d->config.motor_forward_sign[i];
+        d->response_mps[i]+=dt/(.030f+dt)*(effort-d->response_mps[i]);
+        d->delayed_response_mps[i]+=dt/(.080f+dt)*(d->response_mps[i]-d->delayed_response_mps[i]);
+        float encoder_lead=Clamp(travel[i]/dt-d->measured_mps[i],.12f);
+        pending[i]=Clamp(d->response_mps[i]-d->delayed_response_mps[i]+.5f*encoder_lead,.24f);
+    }
+    float forward=fminf(d->requested_mps[0],d->requested_mps[1]);
+    float damping=fminf(1,fmaxf(0,forward/.08f));
+    if(maze_cell && forward>.08f){
         /* The filtered wheel speeds lag a speed change by about 40 ms.
            Include the current encoder interval in the differential feedback;
            limit its innovation so an isolated noisy count cannot dominate.
@@ -394,11 +407,13 @@ wheel_control:
         float measured=d->measured_mps[0]-d->measured_mps[1];
         float current=(travel[0]-travel[1])/dt;
         measured+=.65f*Clamp(current-measured,.16f);
+        measured+=damping*(pending[0]-pending[1]);
         float weight=fmaxf(0,1-fabsf(desired)/fmaxf(d->requested_mps[0],d->requested_mps[1]));
         trim=weight*Clamp(d->config.wheel_kp*(desired-measured),140);
     }
     for(i=0;i<2;i++){
-        pwm=TerminalWheel(d,i,dt,dt_ms,in->delta_count[i],i==0?trim:-trim);
+        float correction=(i==0?trim:-trim)-damping*d->config.wheel_kp*pending[i];
+        pwm=TerminalWheel(d,i,dt,dt_ms,in->delta_count[i],correction);
         d->electrical_permille[i]=(int32_t)lroundf(pwm)*d->config.motor_forward_sign[i];
         if(fabsf(d->requested_mps[i])>0.03f && fabsf(pwm)>80 && fabsf(d->measured_mps[i])<0.005f)
             d->stall_ms[i]+=dt_ms;
