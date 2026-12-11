@@ -101,9 +101,13 @@ static void trial(int number,int fault_case,int lagged){
         p.x+=side*.02f;
         p.theta+=side*.04f;
     }
-    NavPose history[10];
+    NavPose history[30];
+    int scan_ticks=fault_case==14?30:10;
     float wheel[2]={0};
     uint32_t started=ticks;
+    uint32_t corner_start=0,corner_total_ms=0;
+    int corners=0,completed_corners=0;
+    float outgoing_heading=0;
     int passes=0,stops=0;float min_east_range=9;
     uint32_t epoch=0;float residual[2]={0};int dropped=0,saw_pivot=0;
     static uint32_t run_id;
@@ -144,10 +148,11 @@ static void trial(int number,int fault_case,int lagged){
             min_east_range=fminf(min_east_range,1.05f-p.x);
         if(straight_trial && !maze.returning)
             max_straight_offset=fmaxf(max_straight_offset,fabsf(p.x));
-        history[(i+9)%10]=p;
+        history[(i+scan_ticks-1)%scan_ticks]=p;
         if(fault_case==1 && maze.state==MAZE_MOVE)dropped=1;
-        if(i%10==0 && !dropped){
-            if(lagged && i>=10)scan_history(history,10);else scan(p);
+        if(i%scan_ticks==0 && !dropped){
+            if(lagged && i>=scan_ticks)scan_history(history,scan_ticks);else scan(p);
+            g_lidar.latest.duration_ms=scan_ticks*10;
             if(fault_case==2 && passes && l+r>.4f){
                 for(int j=-8;j<=8;j++)g_lidar.latest.distance_mm[REAR_ZERO_BIN+j]=160;
             }
@@ -190,6 +195,17 @@ static void trial(int number,int fault_case,int lagged){
         }
         int old_cell=maze.cell,old_state=maze.state;
         NavRuntime_Service(&in,epoch,0,0);Maze_Service(&epoch,&in);
+        if(maze.cell!=old_cell && old_state==MAZE_MOVE && maze.state==MAZE_MOVE &&
+           abs(maze.cell-old_cell)!=abs(maze.next-maze.cell)){
+            corner_start=ticks;
+            corners++;
+            outgoing_heading=atan2f(maze.next/5-maze.cell/5,maze.next%5-maze.cell%5);
+        }
+        if(corner_start && fabsf(Nav_Wrap(outgoing_heading-p.theta))<.174533f && .5f*(l+r)>=.30f){
+            corner_total_ms+=ticks-corner_start;
+            completed_corners++;
+            corner_start=0;
+        }
         if(fault_case==11 && front_drops && maze.state==MAZE_MOVE && !g_nav.requested_left_mmps &&
            !g_nav.requested_right_mmps && !g_nav.output_left_permille && !g_nav.output_right_permille)held_ticks++;
         if(fault_case==3 && maze.returning && old_state==MAZE_SCAN && maze.state==MAZE_MOVE){
@@ -227,11 +243,20 @@ static void trial(int number,int fault_case,int lagged){
         }
     }
     if(number==0 && (!fault_case || fault_case==13)){
+        printf("Rolling corners: %d/%d aligned and back to 0.30 m/s in %u ms total\n",
+               completed_corners,corners,(unsigned)corner_total_ms);
+        fflush(stdout);
+        assert(completed_corners==corners && corners>0 && corner_total_ms<800U*(unsigned)corners);
         printf("Published maze (%d,%d) to (%d,%d): outbound %.2f s, return %.2f s, sum %.2f s\n",home%5,home/5,goal%5,goal/5,maze.outbound_ms*.001,maze.return_ms*.001,(maze.outbound_ms+maze.return_ms)*.001);
         printf("Plant %s: start to parked %.2f s, rolling handoffs %d, scan stops %d\n",
                lagged?"lagged":"ideal",(ticks-started)*.001,passes,stops);
         fflush(stdout);assert(passes>0 && maze.outbound_ms>0 && maze.return_ms>0);
         assert(maze.outbound_ms+maze.return_ms<50000 && ticks-started<50000);
+    }
+    if(fault_case==14){
+        printf("300 ms scans: outbound %.2f s, return %.2f s, scan stops %d\n",
+               maze.outbound_ms*.001,maze.return_ms*.001,stops);
+        fflush(stdout);assert(maze.outbound_ms>0 && maze.outbound_ms<30000 && maze.return_ms>0);
     }
     if(fault_case==4){printf("East wall minimum axle clearance %.3f m\n",min_east_range);fflush(stdout);assert(min_east_range>=.245f);}
     if(straight_trial){
@@ -380,5 +405,6 @@ int main(void){
     trial(0,11,1);
     trial(0,12,1);
     trial(0,13,1);
+    trial(0,14,1);
     puts("PASS published maze, 80 generated maze trials, five LiDAR stop reasons");
 }

@@ -2,11 +2,11 @@
   "success": true,
   "hardware_access": false,
   "compiler": "arm-none-eabi-gcc.exe (GNU Tools for STM32 12.3.rel1.20240926-1715) 12.3.1 20230626\nCopyright (C) 2022 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n",
-  "size": "   text\t   data\t    bss\t    dec\t    hex\tfilename\n  88924\t    472\t  98664\t 188060\t  2de9c\tBuildGCC/Week4_Part2.axf\n",
+  "size": "   text\t   data\t    bss\t    dec\t    hex\tfilename\n  89356\t    472\t  98664\t 188492\t  2e04c\tBuildGCC/Week4_Part2.axf\n",
   "inputs_sha256": {
     "App/Inc/board.h": "360b01914b76fdc83652886007914fdc99a6d3134467c2beda9b7f0dd3d4e98b",
     "App/Inc/board_config.h": "a0da239b6f94e99a1583036d25a6a2fab63dff00aead8abb94ff0eb5cfcf1117",
-    "App/Inc/boot_core.h": "1db04897116cc7c62c45f5adf7853fdba100df782a6ae8cfb2007d9b749ae4c0",
+    "App/Inc/boot_core.h": "64cb6900081803d3406739a571c027f6784da82c3df42b166d2eb83865c5a048",
     "App/Inc/boot_record.h": "a8164c321bac6c0ddddc157be879610fb2644cc90b1d43842f2f74e2f64bad6f",
     "App/Inc/bt_protocol.h": "9130e971f0417e1e775b05f4531bb7165ba11e3ae4ff973f5a9c96779dfe60e7",
     "App/Inc/c1_protocol.h": "c01403629d4e1b446408a507a7e9119beb480ac68365dce8dfd10571aa567d86",
@@ -41,13 +41,13 @@
     "App/Src/control_trace.c": "8d628f0e0d90230e3520faa8689c430d35d08d925dbdd7c20f541a85be060039",
     "App/Src/debug_report.c": "2ddf23b22f6ce6bc18ab7ca638a381ca8f5d390883ab41858612cbb871821edf",
     "App/Src/dma_guard.c": "de07ac5a3615c00fe87c8de62cc70f656443a190e15d07106c2a7a99e546a9dc",
-    "App/Src/drive_control.c": "9dc3175290b3b5ae6aac8fae66bda3bdcdeb107723d3965e3371b2fc7157a5b5",
+    "App/Src/drive_control.c": "11f39c34fbaf5f4db9ebcd5258746967e8fa6a3decc9a88bf480b67ee06904b9",
     "App/Src/encoder_telemetry.c": "8d713baac71fefb7235f152a145e3bc28fb783a2e1825ee2a4e27c31a58f3bda",
     "App/Src/i2c_clear.c": "b66f6cf582d69e6d4a3b0ef49621c765affeba82ad1199904b593700f7cecc2a",
     "App/Src/lidar.c": "5f1d890aa251abc779312c63cdb3585af6f37bb6bd5ad097e86e75056cb7f865",
     "App/Src/main.c": "46012ffe7fb267690fe28495d97482f4666483b2e54e907f2b581efeec8cfbe2",
     "App/Src/maze.c": "e5dfe8301cc40bacfcb926dfd4cb215e287fd64cf90c8d674a32bc5dbef1b5c9",
-    "App/Src/maze_run.c": "3dcadab33247dbcc629284b6cafd0f6baac95af52394cfe341aebf3f295d3491",
+    "App/Src/maze_run.c": "cdc73dc121ae6af9c7a5886ddef6aaef56e6a345dbeb43fb8a50da08208249d6",
     "App/Src/motor_bench.c": "7e2424cd556a461283410700ab5337933e4f9afa6623d2e67f5151fcbc14265e",
     "App/Src/motor_core.c": "709320291d47467df3e0d769ec7184b59a417e6b9c07fd808e85932c1e1fd3cb",
     "App/Src/MPU6500.c": "7deed0d8ad13aa157975471768877025e7e5f90ff2ff3affcc6cff973bcefd6c",
@@ -193,10 +193,10 @@
     "Tools/hc04_commission/build.py": "1905a9d87b831d48a32346a0c7698174703e74b1dfc9e44d2f822665297ea81e"
   },
   "artifacts_sha256": {
-    "Week4_Part2.axf": "9ec432e53d9bab4da0b6e988149e77417780f708b49b8bf369df411231055df5",
-    "Week4_Part2.bin": "aafcaef6c17e98566162f47808dbe8b0479853b49487ac10b9a3dffc48006103",
-    "Week4_Part2.hex": "ea20c179b4f336118a3137a8ac75ce08d800f90f9e3b40d7f2d575cafb1c2be0"
+    "Week4_Part2.axf": "f07b4100cc099b3c54b376e7aab389ece2a5d026d1ee36e9571de1f6e3673cec",
+    "Week4_Part2.bin": "3353554702c77b19fcd7270c32448415b24f817d780d442da70ecbe91423763c",
+    "Week4_Part2.hex": "144152ec1c27e488a3835c3054aca307779cc72b9394a6cd43be6371f2648ac2"
   },
-  "elapsed_s": 25.0,
+  "elapsed_s": 17.83,
   "warnings": 8
 }

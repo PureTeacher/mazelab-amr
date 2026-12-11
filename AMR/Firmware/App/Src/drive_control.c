@@ -31,6 +31,26 @@ static float WheelPI(DriveController *d,unsigned i,float dt,float trim) {
     p->previous=error;p->initialized=1;
     return direction*fminf(fmaxf(raw*direction,0),p->limit);
 }
+/* Pure pursuit of a point on the outgoing corridor. The supervisor opens
+   this window only after two scans confirm a rolling right-angle handoff. */
+static int RollingCorner(const DriveController *d,float gyro,float target[2]) {
+    if(!d->rolling_corner_ms || d->maze_forward_limit<=.12f ||
+       .5f*(d->measured_mps[0]+d->measured_mps[1])<=.04f ||
+       fabsf(Nav_Wrap(d->point.heading-d->pose.theta))>=1.8f)return 0;
+    float cs=cosf(d->point.heading),sn=sinf(d->point.heading);
+    float dx=d->point.x-d->pose.x,dy=d->point.y-d->pose.y;
+    if(cs*dx+sn*dy<=.40f)return 0;
+    const float lookahead=.10f;
+    float cross=cs*dy-sn*dx;
+    float bearing=d->point.heading+atan2f(cross,lookahead);
+    float error=Nav_Wrap(bearing-d->pose.theta-.04f*gyro);
+    float curvature=2*sinf(error)/hypotf(lookahead,cross);
+    float differential=Clamp(.5f*d->config.track_m*curvature,1);
+    float speed=fminf(d->maze_forward_limit,fminf(.50f,MAZE_CRUISE_MPS/(1+fabsf(differential))));
+    target[0]=speed*(1-differential);
+    target[1]=speed*(1+differential);
+    return 1;
+}
 static int Moving(const DriveController *d) {
     return d->state==DRIVE_TRACKING || d->state==DRIVE_WAIT_POINT || d->state==DRIVE_SPEED;
 }
@@ -295,22 +315,12 @@ wheel_control:
        previously flattened two unequal positive demands to the same limit. */
     peak=fmaxf(fabsf(target[0]),fabsf(target[1]));
     float limit=d->config.speed_limit_mps;
+    float maze_slew=MAZE_ACCEL_MPS2;
     int maze_cell=d->state==DRIVE_TRACKING && d->point.corner==NAV_POINT_CELL;
     if(maze_cell){
         limit=MAZE_CRUISE_MPS;
+        if(RollingCorner(d,in->gyro_z_rps,target))maze_slew=1.8f;
         float v=.5f*(target[0]+target[1]);
-        /* When already rolling into a bend, retain the requested yaw rate
-           by coasting the inside wheel and advancing the outside wheel.
-           Require enough front clearance for the resulting forward speed. */
-        float inner_target=fminf(target[0],target[1]);
-        float rolling_speed=.5f*fabsf(target[1]-target[0]);
-        if(d->rolling_corner_ms && inner_target<0 && fabsf(Nav_Wrap(d->point.heading-d->pose.theta))<1.8f &&
-           d->maze_forward_limit>=rolling_speed &&
-           hypotf(d->point.x-d->pose.x,d->point.y-d->pose.y)>.40f &&
-           .5f*(d->measured_mps[0]+d->measured_mps[1])>.04f){
-            target[0]-=inner_target;target[1]-=inner_target;
-            v=rolling_speed;
-        }
         d->rolling_corner_ms=d->rolling_corner_ms>dt_ms?d->rolling_corner_ms-dt_ms:0;
         if(v>d->maze_forward_limit){
             /* A clearance limit on a forward arc must also reduce its yaw
@@ -368,7 +378,7 @@ wheel_control:
     for(i=0;i<2;i++) {
         /* 0.4 m/s^2 setpoint slew; STOP and faults bypass it immediately. */
         d->requested_mps[i]+=Clamp(target[i]-d->requested_mps[i],
-            (maze_cell?MAZE_ACCEL_MPS2:(d->terminal_phase==1?.8f:.4f))*dt);
+            (maze_cell?maze_slew:(d->terminal_phase==1?.8f:.4f))*dt);
         if(maze_cell){
             float request=d->requested_mps[i],measured=d->measured_mps[i];
             int prior=d->confirmed_wheel_sign[i];

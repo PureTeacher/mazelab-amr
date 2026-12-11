@@ -15,6 +15,7 @@ static int departed,arrived,looking,looked;
 static unsigned previous_open;
 static uint32_t approach_generation;
 static unsigned approach_open;
+static int approach_preview;
 static uint32_t blind_since,recovery_generation,last_recovery;
 static unsigned recovery_scans;
 static int waiting_for_front,recovered_front;
@@ -59,6 +60,8 @@ static void rolling_cell(const ScanSnapshot *s,NavPose p,const DriveInput *in){
     if(looking || approach_generation==s->generation ||
        in->now_ms-g_nav.started_ms+6000U>=g_nav.run_limit_ms)return;
     unsigned previous=approach_generation+1U==s->generation?approach_open:0;
+    int previous_preview=approach_preview;
+    approach_preview=0;
     approach_generation=s->generation;approach_open=0;
     float dx=CELL_M*(c%5)-p.x,dy=CELL_M*(c/5)-p.y;
     float age=(Board_Micros()-s->timestamp_us)*.000001f+.0005f*s->duration_ms;
@@ -67,6 +70,15 @@ static void rolling_cell(const ScanSnapshot *s,NavPose p,const DriveInput *in){
     NavPose sample={p.x-speed*age*cosf(p.theta),p.y-speed*age*sinf(p.theta),
                     Nav_Wrap(p.theta-age*in->gyro_z_rps)};
     if(hypotf(dx,dy)>.22f){
+        /* Collect the first doorway observation on entry. Only its bitmask
+           survives this scan. The normal handoff still requires the next
+           revolution and the original centre-distance and planning checks. */
+        if(c!=destination() && hypotf(sample.x-CELL_M*(c%5),sample.y-CELL_M*(c/5))<.30f){
+            MazeMap preview=maze.map;
+            NavPose observed_pose=sample;
+            approach_open=Maze_Observe(&preview,c,&observed_pose,s);
+            approach_preview=1;
+        }
         int step=c-maze.cell;
         int direction=step==1?0:step==5?1:step==-1?2:3;
         if(speed>.06f && fabsf(Nav_Wrap(sample.theta-direction*HALF_PI))<.25f){
@@ -88,6 +100,9 @@ static void rolling_cell(const ScanSnapshot *s,NavPose p,const DriveInput *in){
     int n=Maze_Neighbor(c,d);
     if(n==maze.cell)return;
     int straight=(n-c)==(c-maze.cell);
+    /* A first observation made near the entrance has a more oblique view.
+       Use it only when the vehicle is close to the centre at handoff. */
+    if(previous_preview && hypotf(dx,dy)>.12f)return;
     if(!straight && hypotf(dx,dy)>.17f)return;
     NavPose correction={matched.x-sample.x,matched.y-sample.y,Nav_Wrap(matched.theta-sample.theta)};
     NavPoint point={g_nav.epoch,CELL_M*(n%5),CELL_M*(n/5),d*HALF_PI,1,NAV_POINT_CELL,0};
@@ -158,11 +173,17 @@ void Maze_Service(uint32_t *epoch,const DriveInput *in){
         }
         settle(now);return;
     }
-    if(in->delta_count[0] || in->delta_count[1])still_since=now;
+    /* An isolated count at the tail of a stop need not discard an entire
+       revolution. Bound motion throughout the scan using encoder increments,
+       filtered speeds and the gyro. Arming still requires zero counts. */
+    if(abs(in->delta_count[0])>1 || abs(in->delta_count[1])>1 ||
+       abs(g_nav.measured_left_mmps)>10 || abs(g_nav.measured_right_mmps)>10 ||
+       fabsf(in->gyro_z_rps)>.05f)still_since=now;
     if(now-at_cell>8000U){Maze_Stop(14);return;}
     if(scan_fault || !in->imu_ready || !g_nav.pose_valid || in->imu_age_ms>30 ||
        s->generation==last_scan || in->delta_count[0] || in->delta_count[1] ||
        now-still_since < 30U+s->duration_ms+(Board_Micros()-s->timestamp_us)/1000U)return;
+    if(s->generation!=last_scan+1U){previous_open=0;scans=0;}
     last_scan=s->generation;
     if(maze.goal==maze.home){maze.state=MAZE_DONE;return;}
     /* Wheels can coast after PWM is removed. Transport the encoder/gyro
@@ -195,7 +216,7 @@ void Maze_Service(uint32_t *epoch,const DriveInput *in){
     *epoch=cmd.epoch;NavRuntime_OnCommand(&cmd);
     if(!NavRuntime_Start(&cmd,now) || !NavRuntime_SetPoint(&point)){Maze_Stop(15);return;}
     NavRuntime_MazeLimit(clearance_limit(Maze_ForwardRange(s),s));
-    approach_generation=s->generation;approach_open=0;
+    approach_generation=s->generation;approach_open=0;approach_preview=0;
     if(pivot)looking=looked=1;
     maze.next=n;completed=g_nav.completed;maze.state=MAZE_MOVE;
 }
