@@ -81,6 +81,7 @@ static void trial(int number,int fault_case,int lagged){
     int home=number?(random32()>>16)%25:5;
     int goal=number?(home+1+(random32()>>16)%24)%25:17;
     if(number==42){home=15;goal=20;}
+    if(fault_case==13){home=3;goal=17;} /* Coordinates from the 62.744 s field run. */
     if(fault_case==3){bounds();home=7;goal=12;}
     int junction_views=0,masked_scans=0,front_drops=0,held_ticks=0;
     if(fault_case==10){
@@ -225,8 +226,8 @@ static void trial(int number,int fault_case,int lagged){
             Nav_Odometry(&p,wheel[0]*.01f,wheel[1]*.01f,cfg.track_m,turn,1);
         }
     }
-    if(number==0 && !fault_case){
-        printf("Published maze: outbound %.2f s, return %.2f s, sum %.2f s\n",maze.outbound_ms*.001,maze.return_ms*.001,(maze.outbound_ms+maze.return_ms)*.001);
+    if(number==0 && (!fault_case || fault_case==13)){
+        printf("Published maze (%d,%d) to (%d,%d): outbound %.2f s, return %.2f s, sum %.2f s\n",home%5,home/5,goal%5,goal/5,maze.outbound_ms*.001,maze.return_ms*.001,(maze.outbound_ms+maze.return_ms)*.001);
         printf("Plant %s: start to parked %.2f s, rolling handoffs %d, scan stops %d\n",
                lagged?"lagged":"ideal",(ticks-started)*.001,passes,stops);
         fflush(stdout);assert(passes>0 && maze.outbound_ms>0 && maze.return_ms>0);
@@ -378,5 +379,6 @@ int main(void){
     trial(0,10,1);
     trial(0,11,1);
     trial(0,12,1);
+    trial(0,13,1);
     puts("PASS published maze, 80 generated maze trials, five LiDAR stop reasons");
 }

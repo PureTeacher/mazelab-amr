@@ -112,6 +112,8 @@ int NavRuntime_ContinueCell(const NavPoint *p,NavPose correction){
     if(!g_nav.active || drive.state!=DRIVE_TRACKING || drive.point.corner!=NAV_POINT_CELL ||
        p->epoch!=current_epoch || p->corner!=NAV_POINT_CELL || !p->last)return 0;
     NavRuntime_CorrectMazePose(correction);
+    float angle=fabsf(Nav_Wrap(p->heading-drive.point.heading));
+    drive.rolling_corner_ms=angle>1.5f && angle<1.65f?800U:0;
     drive.point=*p;drive.points_reached++;g_nav.points_taken++;
     g_nav.target_x_mm=(int32_t)lroundf(1000*p->x);
     g_nav.target_y_mm=(int32_t)lroundf(1000*p->y);

@@ -36,6 +36,7 @@ static int Moving(const DriveController *d) {
 }
 static void Zero(DriveController *d) {
     unsigned i;
+    d->rolling_corner_ms=0;
     d->brake_speed=0;d->brake_heading=d->pose.theta;
     for(i=0;i<2;i++) {
         d->electrical_permille[i]=0; d->requested_mps[i]=0;
@@ -298,6 +299,19 @@ wheel_control:
     if(maze_cell){
         limit=MAZE_CRUISE_MPS;
         float v=.5f*(target[0]+target[1]);
+        /* When already rolling into a bend, retain the requested yaw rate
+           by coasting the inside wheel and advancing the outside wheel.
+           Require enough front clearance for the resulting forward speed. */
+        float inner_target=fminf(target[0],target[1]);
+        float rolling_speed=.5f*fabsf(target[1]-target[0]);
+        if(d->rolling_corner_ms && inner_target<0 && fabsf(Nav_Wrap(d->point.heading-d->pose.theta))<1.8f &&
+           d->maze_forward_limit>=rolling_speed &&
+           hypotf(d->point.x-d->pose.x,d->point.y-d->pose.y)>.40f &&
+           .5f*(d->measured_mps[0]+d->measured_mps[1])>.04f){
+            target[0]-=inner_target;target[1]-=inner_target;
+            v=rolling_speed;
+        }
+        d->rolling_corner_ms=d->rolling_corner_ms>dt_ms?d->rolling_corner_ms-dt_ms:0;
         if(v>d->maze_forward_limit){
             /* A clearance limit on a forward arc must also reduce its yaw
                rate. Subtracting common speed could turn a straight into

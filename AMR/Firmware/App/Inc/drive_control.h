@@ -55,6 +55,7 @@ typedef struct {
     float brake_speed,brake_heading;
     float maze_forward_limit; /* Set only by the onboard maze supervisor. */
     uint32_t maze_hold;
+    uint32_t rolling_corner_ms; /* remaining control time in ms */
     /* Bounded startup help only during final stationary heading correction.
        Exit codes: 1=encoder-confirmed motion,2=budget,3=direction,4=stop/phase. */
     uint32_t assist_ms[2],assist_still_ms[2],assist_counts[2],assist_active[2],assist_exit[2];

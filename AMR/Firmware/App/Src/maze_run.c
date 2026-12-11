@@ -88,7 +88,7 @@ static void rolling_cell(const ScanSnapshot *s,NavPose p,const DriveInput *in){
     int n=Maze_Neighbor(c,d);
     if(n==maze.cell)return;
     int straight=(n-c)==(c-maze.cell);
-    if(!straight && hypotf(dx,dy)>.15f)return;
+    if(!straight && hypotf(dx,dy)>.17f)return;
     NavPose correction={matched.x-sample.x,matched.y-sample.y,Nav_Wrap(matched.theta-sample.theta)};
     NavPoint point={g_nav.epoch,CELL_M*(n%5),CELL_M*(n/5),d*HALF_PI,1,NAV_POINT_CELL,0};
     if(!NavRuntime_ContinueCell(&point,correction))return;
