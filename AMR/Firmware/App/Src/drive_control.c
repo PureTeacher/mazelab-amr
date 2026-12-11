@@ -10,7 +10,7 @@ void Drive_DefaultConfig(DriveConfig *c) {
         0.165f,0.7f,0.12f,1800.0f,1200.0f,800.0f,60000U,
         {180.0f,50.0f},{600.0f,700.0f}};
 }
-static float WheelPI(DriveController *d,unsigned i,float dt) {
+static float WheelPI(DriveController *d,unsigned i,float dt,float trim) {
     NavPid *p=&d->wheel[i];
     float request=d->requested_mps[i],error=request-d->measured_mps[i];
     float direction=request>0?1.0f:-1.0f,ff,integral,raw,magnitude;
@@ -19,17 +19,7 @@ static float WheelPI(DriveController *d,unsigned i,float dt) {
     ff=direction*(d->config.wheel_ff_offset[polarity]*fminf(fabsf(request)/0.02f,1.0f)+
                   d->config.wheel_ff_slope[polarity]*fabsf(request));
     integral=p->integral+error*dt;
-    /* Correct differential tracking error on forward straights. Keep the
-       commanded wheel difference for heading corrections and leave pivots
-       and breakaway assist to the individual wheel controllers. */
-    if(d->state==DRIVE_TRACKING && d->point.corner==NAV_POINT_CELL &&
-       fminf(d->requested_mps[0],d->requested_mps[1])>.08f){
-        unsigned other=1U-i;
-        float difference=fabsf(d->requested_mps[other]-request);
-        float weight=fmaxf(0,1-difference/.16f);
-        float other_error=d->requested_mps[other]-d->measured_mps[other];
-        ff+=weight*Clamp(.5f*p->kp*(error-other_error),100);
-    }
+    ff+=trim;
     raw=ff+p->kp*error+p->ki*integral;
     magnitude=raw*direction;
     /* Anti-windup includes feedforward and BOTH limits (coast..duty limit).
@@ -61,7 +51,7 @@ static void Zero(DriveController *d) {
 static int Fault(DriveController *d,DriveFault reason) {
     Zero(d); d->state=DRIVE_FAULT; d->fault=reason; return 0;
 }
-static float TerminalWheel(DriveController *d,unsigned i,float dt,uint32_t dt_ms,int32_t raw_delta) {
+static float TerminalWheel(DriveController *d,unsigned i,float dt,uint32_t dt_ms,int32_t raw_delta,float trim) {
     float request=d->requested_mps[i],pwm,old_integral,forward_speed;
     int32_t direction=request>=0?1:-1,electrical=direction*d->config.motor_forward_sign[i];
     int32_t travel=raw_delta*d->config.encoder_forward_sign[i]*direction;
@@ -69,7 +59,7 @@ static float TerminalWheel(DriveController *d,unsigned i,float dt,uint32_t dt_ms
        final heading is reached by an in-place pivot. Give that stationary
        correction the same bounded startup help as a terminal straight leg. */
     if(d->terminal_phase!=2 &&
-       !(d->state==DRIVE_TRACKING && d->point.last))return WheelPI(d,i,dt);
+       !(d->state==DRIVE_TRACKING && d->point.last))return WheelPI(d,i,dt,trim);
     if(d->assist_direction[i] && d->assist_direction[i]!=electrical){
         d->wheel[i].integral=0;d->wheel[i].initialized=0;
         d->assist_active[i]=d->assist_counts[i]=d->assist_still_ms[i]=d->assist_ms[i]=0;
@@ -79,7 +69,7 @@ static float TerminalWheel(DriveController *d,unsigned i,float dt,uint32_t dt_ms
     if(electrical<0 || fabsf(request)<.010f){
         if(d->assist_active[i])d->assist_exit[i]=4;
         d->assist_active[i]=d->assist_counts[i]=d->assist_still_ms[i]=d->assist_ms[i]=0;
-        return WheelPI(d,i,dt);
+        return WheelPI(d,i,dt,trim);
     }
     forward_speed=d->measured_mps[i]*direction;
     if(travel>0)d->assist_counts[i]+=(uint32_t)travel;
@@ -94,7 +84,7 @@ static float TerminalWheel(DriveController *d,unsigned i,float dt,uint32_t dt_ms
     if(!d->assist_active[i] && d->assist_still_ms[i]>=80U && d->assist_ms[i]<500U){
         d->assist_active[i]=1;d->assist_counts[i]=0;
     }
-    old_integral=d->wheel[i].integral;pwm=WheelPI(d,i,dt);
+    old_integral=d->wheel[i].integral;pwm=WheelPI(d,i,dt,trim);
     if(d->assist_active[i]){
         if(d->assist_ms[i]+dt_ms>500U){d->assist_active[i]=0;d->assist_exit[i]=2;}
         else {
@@ -394,8 +384,21 @@ wheel_control:
         }
     }
     /* Both PI updates need this tick's setpoints for differential feedback. */
+    float trim=0;
+    if(maze_cell && fminf(d->requested_mps[0],d->requested_mps[1])>.08f){
+        /* The filtered wheel speeds lag a speed change by about 40 ms.
+           Include the current encoder interval in the differential feedback;
+           limit its innovation so an isolated noisy count cannot dominate.
+           Scale by curvature, preserving the target difference on curves. */
+        float desired=d->requested_mps[0]-d->requested_mps[1];
+        float measured=d->measured_mps[0]-d->measured_mps[1];
+        float current=(travel[0]-travel[1])/dt;
+        measured+=.65f*Clamp(current-measured,.16f);
+        float weight=fmaxf(0,1-fabsf(desired)/fmaxf(d->requested_mps[0],d->requested_mps[1]));
+        trim=weight*Clamp(d->config.wheel_kp*(desired-measured),140);
+    }
     for(i=0;i<2;i++){
-        pwm=TerminalWheel(d,i,dt,dt_ms,in->delta_count[i]);
+        pwm=TerminalWheel(d,i,dt,dt_ms,in->delta_count[i],i==0?trim:-trim);
         d->electrical_permille[i]=(int32_t)lroundf(pwm)*d->config.motor_forward_sign[i];
         if(fabsf(d->requested_mps[i])>0.03f && fabsf(pwm)>80 && fabsf(d->measured_mps[i])<0.005f)
             d->stall_ms[i]+=dt_ms;

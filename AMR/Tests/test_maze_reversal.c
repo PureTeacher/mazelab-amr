@@ -126,7 +126,7 @@ static void coupled_coast(int inner){
 }
 /* Use applied duty, including real bridge wake/ramp timing, to drive an
    asymmetric plant. Log differential tracking and cross-track distance. */
-static void asymmetric_straight(int weak){
+static void asymmetric_straight(int weak,int speed_changes){
     DriveConfig c;Drive_DefaultConfig(&c);
     DriveController d;DriveInput in={0};MotorCore motor;
     in.now_ms=10;in.imu_ready=1;in.imu_sequence=1;
@@ -138,6 +138,11 @@ static void asymmetric_straight(int weak){
     float speed[2]={0},counts[2]={0},sum=0,lateral=0;int samples=0;
     NavPose chassis={0};
     for(int k=0;k<700 && d.state==DRIVE_TRACKING;k++){
+        if(speed_changes){
+            /* Exercise the 0.52 m/s straight request and a later braking
+               transition with the power ceiling and asymmetric friction. */
+            d.maze_forward_limit=chassis.x<.35f?.24f:chassis.x<1.10f?.52f:.34f;
+        }
         for(int i=0;i<2;i++){
             MotorWheel *w=&motor.wheel[i];
             float duty=w->phase==MOTOR_RUN?w->duty:0;
@@ -160,9 +165,12 @@ static void asymmetric_straight(int weak){
         MotorCore_Tick(&motor,in.now_ms);
     }
     float rms=sqrtf(sum/samples);
-    printf("Weak wheel %d: RMS differential error %.1f mm/s, peak lateral %.1f mm\n",weak,1000*rms,1000*lateral);
+    printf("Weak wheel %d, speed changes %d: RMS differential error %.1f mm/s, peak lateral %.1f mm\n",
+           weak,speed_changes,1000*rms,1000*lateral);
     check(d.state==DRIVE_DONE && chassis.x>2.05f,"straight tracking");
-    check(lateral<(weak?.035f:.009f) && rms<(weak?.050f:.025f),"wheel imbalance regression");
+    float lateral_limit=weak?.025f:.009f;
+    float rms_limit=speed_changes?(weak?.032f:.017f):(weak?.042f:.020f);
+    check(lateral<lateral_limit && rms<rms_limit,"wheel imbalance regression");
 }
 static void replay_clearance_restart(void){
     DriveConfig c;Drive_DefaultConfig(&c);
@@ -192,7 +200,10 @@ static void replay_clearance_restart(void){
 }
 int main(void){
     replay_clearance_restart();
-    asymmetric_straight(0);asymmetric_straight(1);
+    for(int weak=0;weak<2;weak++){
+        asymmetric_straight(weak,0);
+        asymmetric_straight(weak,1);
+    }
     coupled_coast(0);coupled_coast(1);
     turn_exit(1);turn_exit(-1);
     for(int s=SHORT_COAST;s<=SLOW_DECELERATION;s++)run((enum Scenario)s);

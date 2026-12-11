@@ -2,11 +2,11 @@
   "success": true,
   "hardware_access": false,
   "compiler": "arm-none-eabi-gcc.exe (GNU Tools for STM32 12.3.rel1.20240926-1715) 12.3.1 20230626\nCopyright (C) 2022 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n",
-  "size": "   text\t   data\t    bss\t    dec\t    hex\tfilename\n  88156\t    472\t  98616\t 187244\t  2db6c\tBuildGCC/Week4_Part2.axf\n",
+  "size": "   text\t   data\t    bss\t    dec\t    hex\tfilename\n  88236\t    472\t  98616\t 187324\t  2dbbc\tBuildGCC/Week4_Part2.axf\n",
   "inputs_sha256": {
     "App/Inc/board.h": "360b01914b76fdc83652886007914fdc99a6d3134467c2beda9b7f0dd3d4e98b",
     "App/Inc/board_config.h": "a0da239b6f94e99a1583036d25a6a2fab63dff00aead8abb94ff0eb5cfcf1117",
-    "App/Inc/boot_core.h": "60de8ab7f9d3af4ffcbde094145ba4336b164dae8852bc31962ffb5e7d3d1eea",
+    "App/Inc/boot_core.h": "1ca4399d3196708229e1002b9d50c4dfee4b37c2c8ef7044e80ff62962c45201",
     "App/Inc/boot_record.h": "a8164c321bac6c0ddddc157be879610fb2644cc90b1d43842f2f74e2f64bad6f",
     "App/Inc/bt_protocol.h": "9130e971f0417e1e775b05f4531bb7165ba11e3ae4ff973f5a9c96779dfe60e7",
     "App/Inc/c1_protocol.h": "c01403629d4e1b446408a507a7e9119beb480ac68365dce8dfd10571aa567d86",
@@ -41,7 +41,7 @@
     "App/Src/control_trace.c": "8d628f0e0d90230e3520faa8689c430d35d08d925dbdd7c20f541a85be060039",
     "App/Src/debug_report.c": "2ddf23b22f6ce6bc18ab7ca638a381ca8f5d390883ab41858612cbb871821edf",
     "App/Src/dma_guard.c": "de07ac5a3615c00fe87c8de62cc70f656443a190e15d07106c2a7a99e546a9dc",
-    "App/Src/drive_control.c": "eed5dce17f9c6aec0a97cdea7ed5215f9c80784bb740619dc585cb7d3e0c60ae",
+    "App/Src/drive_control.c": "c0e0090c19edeec288c57a90666750bedd98e4826ebe55e02f727fc72384810a",
     "App/Src/encoder_telemetry.c": "8d713baac71fefb7235f152a145e3bc28fb783a2e1825ee2a4e27c31a58f3bda",
     "App/Src/i2c_clear.c": "b66f6cf582d69e6d4a3b0ef49621c765affeba82ad1199904b593700f7cecc2a",
     "App/Src/lidar.c": "5f1d890aa251abc779312c63cdb3585af6f37bb6bd5ad097e86e75056cb7f865",
@@ -193,10 +193,10 @@
     "Tools/hc04_commission/build.py": "1905a9d87b831d48a32346a0c7698174703e74b1dfc9e44d2f822665297ea81e"
   },
   "artifacts_sha256": {
-    "Week4_Part2.axf": "90e517356532999be6c7339f1d53a1ef0040464770183d433d4d5bf2189cb10f",
-    "Week4_Part2.bin": "5983b2a5b036df5934443d5d3fe6a86e4a00445ab14619316b8f2d41a5c0fa63",
-    "Week4_Part2.hex": "d245984c11ee050bf08d863996d514e9b523b7bb109dae94dc72f9666aef9499"
+    "Week4_Part2.axf": "df2b8c209bea43a01c4f9c27a843ec7635189e87cc2ab5f401f59e94ebb6c603",
+    "Week4_Part2.bin": "ce3282c03fa3495844929b7b85d5a0654e2e3a16024e2d3efbdc72a7f8e9f44d",
+    "Week4_Part2.hex": "27bc3f740f969ee24e1ae8c9b0c2c49ac0a83814b5b4ef19e46281af2f155dfb"
   },
-  "elapsed_s": 19.32,
+  "elapsed_s": 21.15,
   "warnings": 8
 }
