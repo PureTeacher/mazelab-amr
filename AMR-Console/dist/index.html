@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#142927"><title>MazeLab · AMR 导航控制台</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body>
+<aside>
+<div class="brand"><i class="brandmark"></i><strong>MazeLab</strong></div>
+<small class="rail-title">工作空间</small>
+<nav><button class="nav active" data-page="dashboard"><i data-icon="dashboard"></i>任务控制台</button><button class="nav" data-page="history"><i data-icon="history"></i>任务记录</button><button class="nav" data-page="guide"><i data-icon="book"></i>使用指南</button></nav>
+<div class="rail-bottom"><div class="chipicon"><i data-icon="chip"></i></div><div><strong>STM32F446RE</strong><small>AMR 导航平台</small></div></div>
+</aside>
+<main>
+<header><div class="crumb"><i data-icon="layers"></i> 工作空间 <span>/</span> <b id="crumb">任务控制台</b></div><span class="modeBadge" id="modeTag"></span></header>
+<div class="content"><div class="headline"><div><h1 id="title">任务控制台</h1><p id="subtitle">配置导航任务，观察迷宫建图与自主往返进度。</p></div><button id="export" class="outline"><i data-icon="download"></i>导出记录</button></div>
+<section id="dashboard">
+<div class="metrics">
+<article><div class="metricLabel"><i data-icon="activity"></i>任务状态</div><strong id="status">待启动</strong><small id="stage">准备去程导航</small></article>
+<article><div class="metricLabel"><i data-icon="out"></i>去程用时</div><strong class="number" id="out">—</strong><small>起点至终点</small></article>
+<article><div class="metricLabel"><i data-icon="back"></i>返程用时</div><strong class="number" id="back">—</strong><small>终点至起点</small></article>
+<article><div class="metricLabel"><i data-icon="grid"></i>已探索格数</div><strong class="number" id="count">0 <em>/ 25</em></strong><small>已观测的单元格</small></article>
+</div>
+<div class="workspace"><section class="panel mapPanel">
+<div class="panelHead"><div><span class="kicker">MAZE VIEW</span><h2>导航地图</h2></div><button class="iconButton" id="expand" title="展开地图" aria-label="展开地图"><i data-icon="expand"></i></button></div>
+<div class="mapStage"><div class="mapMeta"><span class="liveDot"></span><span id="mapType"></span></div><b class="north">+Y ↑</b><svg id="map" viewBox="0 0 520 344" role="img" aria-label="迷宫地图，横轴向右，纵轴向上"></svg><div class="stageFoot"><span>0.70 m / 格</span><span>5 × 5 GRID</span></div></div>
+<div class="legend"><span><b class="mintBox"></b>起点</span><span><b class="amberBox"></b>终点</span><span><b class="robotDot"></b>小车</span><span><b class="trail"></b>已走轨迹</span></div>
+</section><div class="rightCol">
+<section class="panel setup"><div class="panelHead"><div><span class="kicker">MISSION SETUP</span><h2>任务配置</h2></div><i data-icon="sliders"></i></div>
+<div class="tabs" aria-label="运行模式"><button id="demoMode" class="selected">模拟演示</button><button id="realMode">实车模式</button></div>
+<div class="coordLabel"><b class="mintBox"></b> 起点坐标</div><div class="selectRow"><label>X<select id="sx"></select></label><label>Y<select id="sy"></select></label></div>
+<div class="coordLabel"><b class="amberBox"></b> 终点坐标</div><div class="selectRow"><label>X<select id="gx"></select></label><label>Y<select id="gy"></select></label></div>
+<button class="primary" id="start"><i data-icon="play"></i><span>启动演示</span></button>
+</section>
+<section class="panel device"><div class="deviceIcon"><i data-icon="bluetooth"></i></div><div><strong id="deviceName">蓝牙设备</strong><small id="deviceState">未连接</small></div><button id="connect" class="smallBtn">连接</button></section>
+</div></div>
+<section class="panel events"><div class="eventHead"><h2><i data-icon="terminal"></i>运行日志</h2><button id="clear" class="textBtn">清空日志</button></div><div id="events" role="log"></div></section>
+</section>
+<section id="history" hidden><div class="panel archive"><h2>本机任务记录</h2><div id="records"></div></div></section>
+<section id="guide" hidden><div class="panel archive"><h2>现场操作</h2><ol><li><b>核对车辆</b><p>使用固件 0x00030001。将车停在起点格中心，车头朝图上方 +Y，上电后静置，等待 IMU 标定与雷达连续扫描。</p></li><li><b>连接蓝牙</b><p>使用支持 Web Bluetooth 的桌面 Chrome 或 Edge，在 HTTPS 或 localhost 页面选择实车模式，连接本组 HC-04BLE。先关闭占用设备的上位机。</p></li><li><b>开始任务</b><p>输入两组 0～4 的坐标，点击启动。车端确认后，页面接收实时地图与进度。退出页面或断开蓝牙后，小车仍会自主运行。</p></li><li><b>核对记录</b><p>去程和返程显示固件报告的越界时间。模拟演示使用浏览器生成的数据，历史记录中会标明来源。导出文件为 JSON。</p></li></ol></div></section>
+<p class="notice" id="notice" role="status"></p>
+</div></main></body></html>

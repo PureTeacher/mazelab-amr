@@ -1,0 +1,21 @@
+; STM32F446RE: 512 KiB Flash, 128 KiB SRAM. Stack allocated in startup.
+LR_IROM1 0x08000000 0x00080000 {
+  ER_IROM1 0x08000000 0x00080000 {
+    *.o (RESET, +First)
+    *(InRoot$$Sections)
+    .ANY (+RO)
+  }
+  ; Keep 256 B retained storage and 4 KiB heap margin + 4 KiB main stack
+  ; outside the generic zero-initialized region. Explicit selectors take
+  ; precedence over .ANY; UNINIT excludes the retained record from scatterload.
+  RW_IRAM1 0x20000000 0x0001DF00 {
+    .ANY (+RW +ZI)
+  }
+  RW_BOOT 0x2001DF00 UNINIT 0x00000100 {
+    *.o (.noinit.boot)
+  }
+  RW_HEAP_MARGIN 0x2001E000 EMPTY 0x00001000 { }
+  RW_STACK 0x2001F000 UNINIT 0x00001000 {
+    startup_stm32f446xx.o (STACK)
+  }
+}
